@@ -20,4 +20,8 @@ dist/
 
 # env
 backend/.venv
+backend/__pychache__/
 *.pyc
+
+# data
+backend/*.db
