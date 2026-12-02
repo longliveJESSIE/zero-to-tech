@@ -1,4 +1,5 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, Request, Response
+import uuid
 from pydantic import BaseModel
 from fastapi.middleware.cors import CORSMiddleware
 from pypinyin import lazy_pinyin, Style
@@ -16,7 +17,18 @@ app.add_middleware(
     allow_origins=["http://localhost:3000"],
     allow_methods=["GET","POST"],
     allow_headers=["*"],
+    allow_credentials=True, # 允许跨源前端带cookie 
 )
+
+def get_session_id(request:Request, response:Response)->str:
+    sid = request.cookies.get("session_id")  # 先看前端的请求是否有sessionid
+    if not sid:  ## 如果没有
+        sid = uuid.uuid4().hex   ## 新建一个sessionid
+        response.set_cookie(
+            "session_id", sid, httponly = True,
+            samesite = "lax", max_age=60 * 60 * 24 * 30, #记30天
+        )
+    return sid
 
 
 profile = {
@@ -51,7 +63,8 @@ def score_label(score):
 
 
 @app.post("/api/analyze")
-def analyze(req: AnalyzeRequest):
+def analyze(req: AnalyzeRequest, request: Request, response: Response):
+    sid = get_session_id(request, response)
     text = req.text
     score = round(SnowNLP(text).sentiments, 2) 
     result = {
@@ -61,12 +74,13 @@ def analyze(req: AnalyzeRequest):
         "pinyin": " ".join(lazy_pinyin(text, style=Style.TONE)),
         "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), 
     }
-    save_record(result)
+    save_record(sid, result)
     return result
 
 
 @app.get("/api/history")
-def history():
-    return get_history(10)
+def history(request: Request, response: Response, limit: int = 10):
+    sid = get_session_id(request, response)
+    return get_history(sid, limit)
 
 
